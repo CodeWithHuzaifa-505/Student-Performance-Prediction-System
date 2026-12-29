@@ -50,7 +50,7 @@ The training script downloads the official dataset and generates the trained mod
 
 ## Limitations and ethics
 
-A small historical dataset from Portuguese schools is not representative of all students or institutions. Random-split evaluation does not establish temporal or cross-school generalization. Proxy variables can introduce inequity even without direct demographic or health inputs. Accuracy and fairness are not guaranteed; no external validation, subgroup fairness evaluation or causal conclusions were established. Earlier recorded features are assumed to be available at the chosen prediction time. Do not use this model for admissions, grading, rankings, surveillance or interventions affecting real students. The notebook and implementation were prepared with AI assistance as a learning project; reproduce and explain the experiment independently before representing it in academic applications.
+A small historical dataset from Portuguese schools is not representative of all students or institutions. Random-split evaluation does not establish temporal or cross-school generalization. Proxy variables can introduce inequity even without direct demographic or health inputs. Accuracy and fairness are not guaranteed; no external validation, subgroup fairness evaluation or causal conclusions were established. Earlier recorded features are assumed to be available at the chosen prediction time. Do not use this model for admissions, grading, rankings, surveillance or interventions affecting real students.
 
 ## Files
 
