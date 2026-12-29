@@ -1,0 +1,5 @@
+student-por.csv
+model-*.joblib
+__pycache__/
+.venv/
+.ipynb_checkpoints/
