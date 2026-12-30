@@ -5,7 +5,22 @@
   const canvas=document.getElementById('network'), ctx=canvas.getContext('2d'), motion=matchMedia('(prefers-reduced-motion: reduce)');
   let nodes=[],w=0,h=0,frame=0,visible=true;
   function resize(){const b=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);w=b.width;h=b.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);nodes=Array.from({length:w<600?22:43},(_,i)=>({x:Math.random()*w,y:Math.random()*h,dx:(Math.random()-.5)*.32,dy:(Math.random()-.5)*.32}));draw();}
-  function draw(){ctx.clearRect(0,0,w,h);const light=root.dataset.theme==='light';for(let i=0;i<nodes.length;i++){const a=nodes[i];if(!motion.matches&&visible){a.x+=a.dx;a.y+=a.dy;if(a.x<0||a.x>w)a.dx*=-1;if(a.y<0||a.y>h)a.dy*=-1;}for(let j=i+1;j<nodes.length;j++){const b=nodes[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<130){ctx.strokeStyle=light?'rgba(70,100,170,'+(1-d/130)*.26+')':'rgba(77,196,238,'+(1-d/130)*.28+')';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}}ctx.fillStyle=light?'#6d45bd':'#72e4ff';ctx.beginPath();ctx.arc(a.x,a.y,1.7,0,Math.PI*2);ctx.fill();}}
+  let bolts=[],nextBolt=0;
+  // Jagged path between two points (midpoint displacement).
+  function jag(a,b,off){if(off<3)return[a,b];const m={x:(a.x+b.x)/2+(Math.random()-.5)*off,y:(a.y+b.y)/2+(Math.random()-.5)*off};return jag(a,m,off/2).concat(jag(m,b,off/2).slice(1));}
+  function line(points,color,width,blur){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.shadowColor=color;ctx.shadowBlur=blur;ctx.stroke();}
+  function draw(){
+    ctx.clearRect(0,0,w,h);const light=root.dataset.theme==='light',now=performance.now(),rgb=light?'90,60,190':'114,228,255';
+    for(const a of nodes){if(!motion.matches&&visible){a.x+=a.dx;a.y+=a.dy;if(a.x<0||a.x>w)a.dx*=-1;if(a.y<0||a.y>h)a.dy*=-1;}}
+    const near=[];
+    for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){const a=nodes[i],b=nodes[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<130){near.push([a,b]);line([a,b],'rgba('+rgb+','+(1-d/130)*.2+')',1,0);}}
+    // A few soft arcs at a time: slow enough to avoid harsh flashing.
+    if(!motion.matches&&near.length&&now>nextBolt&&bolts.length<3){const [a,b]=near[Math.random()*near.length|0];bolts.push({a,b,born:now});nextBolt=now+450;}
+    bolts=bolts.filter(t=>now-t.born<600);
+    for(const t of bolts){const k=Math.sin(Math.PI*(now-t.born)/600),path=jag(t.a,t.b,34);line(path,'rgba('+rgb+','+k*.85+')',1.6,14);line(path,'rgba(255,255,255,'+k*.5+')',.6,0);}
+    for(const a of nodes){ctx.beginPath();ctx.arc(a.x,a.y,2,0,Math.PI*2);ctx.fillStyle='rgb('+rgb+')';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=10;ctx.fill();}
+    ctx.shadowBlur=0;
+  }
   function animate(){draw();frame=requestAnimationFrame(animate)}
   function sync(){cancelAnimationFrame(frame);if(!motion.matches&&visible&&!document.hidden)frame=requestAnimationFrame(animate);else draw();}
   new ResizeObserver(resize).observe(canvas);new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(canvas);motion.addEventListener('change',sync);document.addEventListener('visibilitychange',sync);
