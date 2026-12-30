@@ -29,7 +29,7 @@ a{color:var(--accent)}
 <body>
 <main>
 <h1>Student Performance Predictor</h1>
-<p class="sub">Estimate a final course grade (out of 20) from a few study details.</p>
+<p class="sub">Estimate your result from a few study details and marks.</p>
 <form id="form">
   <label for="studytime">Study time per week</label>
   <select id="studytime"><option value="1">Less than 2 hours</option><option value="2" selected>2 to 5 hours</option><option value="3">5 to 10 hours</option><option value="4">More than 10 hours</option></select>
@@ -46,15 +46,16 @@ a{color:var(--accent)}
     <label class="check"><input type="checkbox" id="activities"> Does extra-curricular activities</label>
     <label class="check"><input type="checkbox" id="nursery"> Attended nursery school</label>
   </fieldset>
-  <fieldset><legend>Earlier grades (optional)</legend>
-    <p class="note">Fill in both, from 0 to 20, for a much closer estimate. Leave both empty if you do not have them.</p>
-    <label for="G1">First period grade (G1)</label><input type="number" id="G1" min="0" max="20" step="1" inputmode="numeric">
-    <label for="G2">Second period grade (G2)</label><input type="number" id="G2" min="0" max="20" step="1" inputmode="numeric">
+  <fieldset><legend>Your marks (optional)</legend>
+    <p class="note">Enter Sessional and Mids together to estimate your Final. Enter all three to see your actual total. Leave all empty if you have no marks yet.</p>
+    <label for="sessional">Sessional marks (out of 25)</label><input type="number" id="sessional" min="0" max="25" step="0.5" inputmode="decimal">
+    <label for="mids">Mids marks (out of 25)</label><input type="number" id="mids" min="0" max="25" step="0.5" inputmode="decimal">
+    <label for="final">Final marks (out of 50)</label><input type="number" id="final" min="0" max="50" step="0.5" inputmode="decimal">
   </fieldset>
   <button id="go" disabled>Loading model…</button>
 </form>
 <div class="card" id="result" hidden aria-live="polite">
-  <div>Predicted final grade</div>
+  <div id="title"></div>
   <div id="score"></div>
   <div id="detail" class="note"></div>
 </div>
@@ -67,30 +68,44 @@ const $ = id => document.getElementById(id);
 const result = $("result");
 fetch("model.json").then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(models => {
   $("go").disabled = false;
-  $("go").textContent = "Predict grade";
-  $("form").addEventListener("input", () => { result.hidden = true; });
+  $("go").textContent = "Show result";
+  $("form").addEventListener("input", e => { result.hidden = true; ["mids", "final"].forEach(k => $(k).setCustomValidity("")); });
   $("form").addEventListener("submit", e => {
     e.preventDefault();
-    const g1 = $("G1").value, g2 = $("G2").value;
-    $("G2").setCustomValidity("");
-    if ((g1 === "") !== (g2 === "")) {
-      $("G2").setCustomValidity("Fill in both grades, or leave both empty.");
-      $("G2").reportValidity();
-      return;
+    const s = $("sessional").value, m = $("mids").value, f = $("final").value;
+    const fail = (id, text) => { $(id).setCustomValidity(text); $(id).reportValidity(); };
+    if ((s === "") !== (m === "")) return fail("mids", "Enter both Sessional and Mids marks.");
+    if (f !== "" && s === "") return fail("final", "Enter Sessional and Mids marks too.");
+    let title, score, detail;
+    if (f !== "") {
+      title = "Your total";
+      score = (Number(s) + Number(m) + Number(f)) + " / 100";
+      detail = "Added from your marks. This is not a prediction.";
+    } else {
+      const record = {};
+      ["studytime", "failures", "traveltime"].forEach(k => record[k] = Number($(k).value));
+      ["higher", "internet", "schoolsup", "famsup", "paid", "activities", "nursery"].forEach(k => record[k] = $(k).checked ? "yes" : "no");
+      if (s === "") {
+        title = "Predicted result";
+        score = Math.round(predictGrade(models.early, record) * 5) + " / 100";
+        detail = "Without marks this is a very rough estimate.";
+      } else {
+        record.G1 = Number(s) * 20 / 25;
+        record.G2 = Number(m) * 20 / 25;
+        const total = predictGrade(models.late, record) * 5;
+        const exam = Math.min(50, Math.max(0, total - Number(s) - Number(m)));
+        title = "Predicted Final marks";
+        score = Math.round(exam) + " / 50";
+        detail = "Expected total: about " + Math.round(Number(s) + Number(m) + exam) + " / 100.";
+      }
+      detail += " The model learned from a different grading system, so treat this as a guess.";
     }
-    const record = {};
-    ["studytime", "failures", "traveltime"].forEach(k => record[k] = Number($(k).value));
-    ["higher", "internet", "schoolsup", "famsup", "paid", "activities", "nursery"].forEach(k => record[k] = $(k).checked ? "yes" : "no");
-    const late = g1 !== "";
-    if (late) { record.G1 = Number(g1); record.G2 = Number(g2); }
-    $("score").textContent = predictGrade(models[late ? "late" : "early"], record).toFixed(1) + " / 20";
-    $("detail").textContent = late
-      ? "Uses your earlier grades. On test data it was off by about 0.7 points on average."
-      : "Without earlier grades this is a rough estimate: off by about 2.1 points on average.";
+    $("title").textContent = title;
+    $("score").textContent = score;
+    $("detail").textContent = detail;
     result.hidden = false;
     result.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
-  $("form").addEventListener("input", () => $("G2").setCustomValidity(""));
 }).catch(() => { $("go").textContent = "Could not load the model. Refresh the page."; });
 </script>
 </body>
