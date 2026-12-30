@@ -21,7 +21,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_score
-from sklearn.model_selection import KFold, GridSearchCV, train_test_split
+from sklearn.model_selection import GroupKFold, GridSearchCV, GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeRegressor
@@ -33,21 +33,31 @@ EARLY=["traveltime","studytime","failures","schoolsup","famsup","paid","activiti
 SCENARIOS={"early":EARLY,"late":EARLY+["G1","G2"]}
 CAT=["schoolsup","famsup","paid","activities","higher","internet","nursery"]
 
-def load_data(path: Path=ROOT/"student-por.csv") -> pd.DataFrame:
-    """Download original licensed CSV from UCI if missing; never use synthetic data."""
-    if not path.exists():
+FILES={"Math":"student-mat.csv","Portuguese":"student-por.csv"}
+# Columns that identify the same student across both courses (from UCI's student-merge.R).
+ID=["school","sex","age","address","famsize","Pstatus","Medu","Fedu","Mjob","Fjob","reason","nursery","internet"]
+
+def load_data(folder: Path=ROOT) -> pd.DataFrame:
+    """Both licensed UCI course files (downloaded if missing); never use synthetic data."""
+    folder=Path(folder)
+    if not all((folder/f).exists() for f in FILES.values()):
         with urllib.request.urlopen(URL,timeout=60) as response:
             blob=response.read()
         with zipfile.ZipFile(io.BytesIO(blob)) as outer:
             with zipfile.ZipFile(io.BytesIO(outer.read("student.zip"))) as inner:
-                path.write_bytes(inner.read("student-por.csv"))
-    df=pd.read_csv(path,sep=";")
-    required=set(SCENARIOS["late"]+["G3"])
-    if not required.issubset(df.columns) or df.shape!=(649,33):
-        raise ValueError("Expected the 649-row, 33-column UCI Portuguese dataset.")
+                for f in FILES.values():
+                    (folder/f).write_bytes(inner.read(f))
+    df=pd.concat([pd.read_csv(folder/f,sep=";").assign(course=c) for c,f in FILES.items()],ignore_index=True)
+    required=set(SCENARIOS["late"]+["G3"]+ID)
+    if not required.issubset(df.columns) or df.shape!=(1044,34):
+        raise ValueError("Expected the 395 Math and 649 Portuguese UCI course records.")
     if df.G3.isna().any() or not df.G3.between(0,20).all() or df.duplicated().any():
         raise ValueError("Unexpected target values or duplicate rows.")
     return df
+
+def student_groups(df):
+    """One group per student, so nobody is in both training and testing."""
+    return df.groupby(ID).ngroup()
 
 def make_pipeline(features, estimator):
     numeric=[c for c in features if c not in CAT]
@@ -78,12 +88,14 @@ def bootstrap_mae(y,p,seed=SEED):
     draws=errors[rng.integers(0,len(errors),size=(2000,len(errors)))].mean(axis=1)
     return [float(x) for x in np.percentile(draws,[2.5,97.5])]
 
-def run(data_path=ROOT/"student-por.csv",out=ROOT, jobs=2):
-    df=load_data(data_path)
+def run(data_dir=ROOT,out=ROOT, jobs=2):
+    df=load_data(data_dir)
+    groups=student_groups(df)
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    train,test=train_test_split(df,test_size=.2,random_state=SEED)
-    cv=KFold(n_splits=5,shuffle=True,random_state=SEED)
-    result={"dataset":{"source":URL,"doi":"10.24432/C5TG7T","rows":len(df),"columns":len(df.columns),"missing_values":int(df.isna().sum().sum()),"sha256":hashlib.sha256(Path(data_path).read_bytes()).hexdigest(),"train_rows":len(train),"test_rows":len(test),"target":"G3 (0–20)","seed":SEED,"sklearn":sklearn.__version__},"scenarios":{}}
+    train_idx,test_idx=next(GroupShuffleSplit(n_splits=1,test_size=.2,random_state=SEED).split(df,groups=groups))
+    train,test=df.iloc[train_idx],df.iloc[test_idx]
+    cv=GroupKFold(n_splits=5,shuffle=True,random_state=SEED)
+    result={"dataset":{"source":URL,"doi":"10.24432/C5TG7T","rows":len(df),"columns":33,"courses":df.course.value_counts().to_dict(),"students":int(groups.nunique()),"missing_values":int(df.isna().sum().sum()),"sha256":hashlib.sha256(b"".join((Path(data_dir)/f).read_bytes() for f in FILES.values())).hexdigest(),"train_rows":len(train),"test_rows":len(test),"target":"G3 (0–20)","seed":SEED,"sklearn":sklearn.__version__},"scenarios":{}}
     predictions={}
     for scenario,features in SCENARIOS.items():
         X,y=train[features],train.G3
@@ -91,7 +103,7 @@ def run(data_path=ROOT/"student-por.csv",out=ROOT, jobs=2):
         for name,estimator,grid in candidates():
             # Only the TRAIN partition is passed into CV or preprocessing.
             search=GridSearchCV(make_pipeline(features,estimator),grid,scoring="neg_mean_absolute_error",cv=cv,n_jobs=jobs,refit=True,error_score="raise")
-            search.fit(X,y)
+            search.fit(X,y,groups=groups.iloc[train_idx])
             row={"model":name,"cv_mae":float(-search.best_score_),"cv_mae_sd":float(search.cv_results_["std_test_score"][search.best_index_]),"params":search.best_params_}
             rows.append(row);fitted[name]=search.best_estimator_
         rows.sort(key=lambda r:r["cv_mae"])
@@ -112,7 +124,7 @@ def plot(df,train,test,predictions,result,path):
     plt.rcParams.update({"font.size":10,"axes.spines.top":False,"axes.spines.right":False})
     fig,axs=plt.subplots(2,2,figsize=(12,8),layout="constrained")
     axs[0,0].hist(train.G3,bins=np.arange(-.5,21.5),color="#2f6682",edgecolor="white")
-    axs[0,0].set(title="Training grades (n=519)",xlabel="Final grade G3 (0–20)",ylabel="Students")
+    axs[0,0].set(title=f"Training grades (n={len(train)})",xlabel="Final grade G3 (0–20)",ylabel="Students")
     names=[r["model"] for r in result["scenarios"]["early"]["cv"]]
     y=np.arange(len(names))
     for j,(scenario,color) in enumerate([("early","#b67d37"),("late","#285f83")]):
@@ -124,12 +136,12 @@ def plot(df,train,test,predictions,result,path):
         ax.plot([0,20],[0,20],"--",color="#888",lw=1)
         m=result["scenarios"][scenario]["test"]
         ax.set(xlim=(-.5,20.5),ylim=(-.5,20.5),xlabel="Observed grade",ylabel="Predicted grade",title=f"{scenario.title()} held-out predictions | MAE {m['mae']:.2f}, R² {m['r2']:.3f}")
-    fig.suptitle("Student performance regression — UCI Portuguese language course",fontsize=16,fontweight="bold")
+    fig.suptitle("Student performance regression — UCI Math and Portuguese courses",fontsize=16,fontweight="bold")
     fig.savefig(path,dpi=160);plt.close(fig)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data",type=Path,default=ROOT/"student-por.csv")
+    parser.add_argument("--data",type=Path,default=ROOT,help="folder with the two course CSV files")
     parser.add_argument("--out",type=Path,default=ROOT)
     parser.add_argument("--jobs",type=int,default=2)
     args=parser.parse_args();run(args.data,args.out,args.jobs)

@@ -4,17 +4,17 @@ An exploratory computer science / machine learning research project comparing **
 
 ## Research question
 
-How much does access to first- and second-period grades improve prediction of final Portuguese-language grades (G3, 0–20)?
+How much does access to first- and second-period grades improve prediction of final Math and Portuguese course grades (G3, 0–20)?
 
 ## Dataset
 
-UCI Student Performance, Portuguese-language course: 649 observations, 33 attributes, no missing fields in the downloaded file. The complete dataset is downloaded directly from the official source by the training script and is not redistributed in this repository.
+UCI Student Performance, Math (395) and Portuguese-language (649) courses: 1,044 course records from about 662 students, 33 attributes, no missing fields in the downloaded files. The complete dataset is downloaded directly from the official source by the training script and is not redistributed in this repository.
 
 Cortez, P. (2008). *Student Performance* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5TG7T. Licensed CC BY 4.0. [Dataset documentation](https://archive.ics.uci.edu/dataset/320/student+performance).
 
 ## Methods
 
-- Identical randomized 80/20 split for both scenarios (519 training, 130 held-out; seed 42).
+- Identical 80/20 split by student for both scenarios (834 training, 210 held-out records; seed 42), so no student appears on both sides.
 - Early: study time, previous failures, commute time, support and activity indicators, aspiration, internet and nursery attendance. No G1/G2, final grade, or absences.
 - Late: early features plus G1 and G2, only appropriate after those grades are observed.
 - Median imputation, scaling and one-hot encoding inside scikit-learn pipelines.
@@ -26,11 +26,13 @@ Cortez, P. (2008). *Student Performance* [Dataset]. UCI Machine Learning Reposit
 
 | Scenario | Selected model | CV MAE | Test MAE | Test RMSE | Test R² |
 |---|---|---:|---:|---:|---:|
-| Early | Random Forest | 2.038 | 2.127 | 2.846 | 0.170 |
-| Late | Gradient Boosting | 0.809 | 0.742 | 1.258 | 0.838 |
-| Median baseline | Dummy regressor | 2.406 | 2.369 | 3.143 | -0.013 |
+| Early | Ridge | 2.556 | 2.521 | 3.425 | 0.025 |
+| Late | Gradient boosting | 0.959 | 0.968 | 1.501 | 0.813 |
+| Median baseline | Dummy regressor | 2.883 | 2.624 | 3.511 | -0.025 |
 
-The early model only modestly improves over the baseline. The late model's error is much lower, but most predictive information comes from G2, which is unavailable at the start of a course. The late result should never be presented as early-prediction performance. Approximate held-out bootstrap 95% MAE intervals: early 1.83–2.47, late 0.60–0.94 (conditional on these fitted models and split).
+The early model is barely better than the median baseline, so it should be read as a very rough estimate. The late model's error is much lower, but most predictive information comes from G2, which is unavailable at the start of a course. Approximate held-out bootstrap 95% MAE intervals: early 2.21–2.85, late 0.83–1.13.
+
+An earlier run on the 649 Portuguese records alone scored better (early R² 0.170, late R² 0.838). The two runs use different test students, so they are not a like-for-like comparison.
 
 ![Evaluation plots](evaluation.png)
 

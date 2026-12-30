@@ -14,20 +14,23 @@ def export(model_dir):
         numeric, categorical = pre.transformers_[0][2], pre.transformers_[1][2]
         scaler = pre.named_transformers_["num"].named_steps["scale"]
         encoder = pre.named_transformers_["cat"].named_steps["onehot"]
-        boosting = hasattr(model, "learning_rate")
-        estimators = model.estimators_.ravel() if boosting else model.estimators_
-        trees = []
-        for estimator in estimators:
-            t = estimator.tree_
-            trees.append([t.children_left.tolist(), t.children_right.tolist(), t.feature.tolist(),
-                          t.threshold.tolist(), t.value.ravel().tolist()])
-        result[scenario] = {
+        entry = {
             "numeric": numeric, "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
             "categorical": categorical, "categories": [c.tolist() for c in encoder.categories_],
-            "base": float(model.init_.constant_.ravel()[0]) if boosting else 0.0,
-            "weight": model.learning_rate if boosting else 1.0 / len(trees),
-            "trees": trees,
         }
+        if hasattr(model, "coef_"):
+            entry.update(coef=model.coef_.tolist(), base=float(model.intercept_))
+        else:
+            boosting = hasattr(model, "learning_rate")
+            estimators = model.estimators_.ravel() if boosting else model.estimators_
+            trees = []
+            for estimator in estimators:
+                t = estimator.tree_
+                trees.append([t.children_left.tolist(), t.children_right.tolist(), t.feature.tolist(),
+                              t.threshold.tolist(), t.value.ravel().tolist()])
+            entry.update(base=float(model.init_.constant_.ravel()[0]) if boosting else 0.0,
+                         weight=model.learning_rate if boosting else 1.0 / len(trees), trees=trees)
+        result[scenario] = entry
     out = ROOT / "docs" / "model.json"
     out.write_text(json.dumps(result, separators=(",", ":")))
 
