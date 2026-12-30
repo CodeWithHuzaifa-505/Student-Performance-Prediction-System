@@ -61,3 +61,9 @@ A small historical dataset from Portuguese schools is not representative of all 
 - results.json — measured results and feature importance
 - evaluation.png — experimental visualizations
 - requirements.txt — dependencies
+
+## Web demo
+
+**Live:** https://codewithhuzaifa-505.github.io/Student-Performance-Prediction-System/
+
+The page in `docs/` runs both trained models in the browser. To rebuild it after training, run `python export_web.py`.
