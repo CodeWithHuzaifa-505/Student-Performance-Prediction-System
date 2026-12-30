@@ -26,7 +26,8 @@ button:disabled{opacity:.5}
 #score{font-size:2.2rem;font-weight:800}
 #grade{font-weight:700;color:var(--muted)}
 #verdict{font-size:1.35rem;font-weight:800}
-#bars,#advice,#targets{text-align:left;margin-top:16px}
+#coach ul{padding-left:20px;margin:6px 0}
+#bars,#advice,#targets,#coach{text-align:left;margin-top:16px}
 .row{display:flex;justify-content:space-between;gap:8px;font-size:.92rem;margin-top:10px}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .9s}
@@ -75,6 +76,7 @@ a{color:var(--accent)}
   <div id="bars"></div>
   <div id="advice"></div>
   <div id="targets"></div>
+  <div id="coach"></div>
 </div>
 <p class="note">This is a learning project trained on 649 students of a Portuguese-language course in Portugal. It may be wrong for other students. Do not use it for decisions about real students. Your inputs stay in your browser.</p>
 <p class="note">Data: Cortez, P. (2008), <a href="https://doi.org/10.24432/C5TG7T">UCI Student Performance</a>, CC BY 4.0. <a href="https://github.com/CodeWithHuzaifa-505/Student-Performance-Prediction-System">Source code</a></p>
@@ -116,6 +118,8 @@ function report(total, parts, habits) {
   tips.push(total >= 80 ? "Keep it up: teaching a classmate is a good way to lock in what you know." : "Practise past papers under time limits, then review every mistake.");
   $("advice").innerHTML = "<h2>Your study plan</h2>" + tips.map(t => `<div class="tip">${t}</div>`).join("");
 
+  $("coach").innerHTML = coach(letter);
+
   if (total >= 80) for (let i = 0; i < 60; i++) {
     const c = document.createElement("span");
     c.className = "confetti";
@@ -125,6 +129,35 @@ function report(total, parts, habits) {
     document.body.appendChild(c);
     setTimeout(() => c.remove(), 3600);
   }
+}
+
+const PLANS = {
+  A: { hours: "2 to 3", goal: "Hold your lead and go deeper.", how: ["Solve harder questions and past papers.", "Explain topics to classmates without looking at notes."] },
+  B: { hours: "3", goal: "Turn good into excellent.", how: ["Find the topics where you lose marks and fix two each week.", "Do one timed past paper every week."] },
+  C: { hours: "3 to 4", goal: "Make your basics solid.", how: ["Make short notes for each chapter in your own words.", "Close the book and recall, then check what you missed."] },
+  D: { hours: "3 to 4", goal: "Secure the most common topics first.", how: ["Ask your teacher which topics matter most.", "Work through solved examples, then redo them alone."] },
+  F: { hours: "3 to 4", goal: "Restart with small, steady steps.", how: ["Meet your teacher this week and ask for help.", "Take one small topic a day and practise it until you can do it alone."] }
+};
+
+function coach(letter) {
+  const plan = PLANS[letter];
+  const list = items => "<ul>" + items.map(t => `<li>${t}</li>`).join("") + "</ul>";
+  return `<h2>How to study</h2><div class="tip"><strong>${plan.goal}</strong>${list([...plan.how,
+      "Study in 45 minute blocks with 10 minute breaks, phone in another room.",
+      "Revise each topic again after 1 day, 1 week and 1 month."])}</div>
+    <h2>How much</h2><div class="tip">About <strong>${plan.hours} focused hours a day</strong> outside class, with one lighter day each week.</div>
+    <h2>Sample daily routine</h2><div class="tip">${list([
+      "Morning: wake at a fixed time, 30 minutes of revision, breakfast.",
+      "Day: attend classes, sit near the front, write down questions.",
+      "Afternoon: rest, a meal and some exercise.",
+      "Evening: your main study blocks, hardest subject first.",
+      "Night: 15 minute recap, plan tomorrow, sleep 7 to 9 hours."])}Move the times to suit your classes and prayers.</div>
+    <h2>Road to the gold medal 🥇</h2><div class="tip">${list([
+      "Read your university's gold medal rules: required CGPA, repeat courses and time limit.",
+      "Aim high in every course and every semester, because CGPA adds up from the start.",
+      "Collect easy marks: attendance, assignments, quizzes and presentations.",
+      "Start exam revision at least 3 weeks early.",
+      "Check marked papers and learn what each teacher expects."])}A medal usually goes to the top of the class, so no plan can guarantee it.</div>`;
 }
 
 function targets(earned) {
